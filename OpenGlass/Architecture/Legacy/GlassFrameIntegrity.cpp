@@ -199,11 +199,21 @@ GlassFrameIntegrity::CutOffFrameTopScope::CutOffFrameTopScope(uDWM::CTopLevelWin
 	{
 		return;
 	}
-	// Task Manager leaves the frame it extends into its client area visible as its title bar.
+	// These apps leave the frame they extend into their client area visible as their title bar.
 	// Terminal and Chromium extend it the same way but paint over it, so margins cannot tell them apart.
-	if (RegisterWindowMessageW(L"TaskManagerWindow") == GetClassWord(data->GetHwnd(), GCW_ATOM))
+	constexpr PCWSTR visibleTitleBarClasses[]
 	{
-		return;
+		L"TaskManagerWindow",
+		L"Notepad",
+		L"CabinetWClass"
+	};
+	const auto windowClass = GetClassWord(data->GetHwnd(), GCW_ATOM);
+	for (const auto name : visibleTitleBarClasses)
+	{
+		if (RegisterWindowMessageW(name) == windowClass)
+		{
+			return;
+		}
 	}
 	m_outsideTop = &outside.cyTopHeight;
 	*m_outsideTop = -nonClient.cyBottomHeight;
