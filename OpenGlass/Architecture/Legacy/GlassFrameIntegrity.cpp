@@ -189,16 +189,19 @@ GlassFrameIntegrity::CutOffFrameTopScope::CutOffFrameTopScope(uDWM::CTopLevelWin
 	// Native top parts span [outside top, glass top]; side parts start at the glass top.
 	const auto& nonClient = data->GetClientMargins();
 	auto& outside = window->GetFrameOutsideMargins(false);
-	// A frame extended down into the client area already draws the top parts inside the window.
-	const auto& extended = data->GetExtendedFrameMargins();
 	if (
-		(extended.cyTopHeight > 0 && !data->IsSheetOfGlass()) ||
 		nonClient.cyTopHeight > 0 ||
 		nonClient.cxLeftWidth <= 0 ||
 		nonClient.cxRightWidth <= 0 ||
 		nonClient.cyBottomHeight <= 0 ||
 		outside.cyTopHeight != 0
 	)
+	{
+		return;
+	}
+	// Task Manager leaves the frame it extends into its client area visible as its title bar.
+	// Terminal and Chromium extend it the same way but paint over it, so margins cannot tell them apart.
+	if (RegisterWindowMessageW(L"TaskManagerWindow") == GetClassWord(data->GetHwnd(), GCW_ATOM))
 	{
 		return;
 	}
