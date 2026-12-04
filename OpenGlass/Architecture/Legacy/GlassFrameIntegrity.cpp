@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Shared.hpp"
 #include "GlassFrameIntegrity.hpp"
 #include "uDwmProjection.hpp"
 #include "WindowFrameBounds.hpp"
@@ -26,6 +27,7 @@ namespace OpenGlass::GlassFrameIntegrity
 	decltype(uDWM::Symbol_CWindowData_NotifySWROfMarginOrSizeChange.get()) g_CWindowData_NotifySWROfMarginOrSizeChange{};
 	Projection::Detour<uDWM::Symbol_CSecondaryWindowRepresentation_s_CalculateWindowMetrics, &MyCSecondaryWindowRepresentation_s_CalculateWindowMetrics> g_CSecondaryWindowRepresentation_s_CalculateWindowMetrics_Org{};
 	bool g_useProjectionBorderShim{};
+	bool g_wrapCutOffFrameTop{ true };
 
 	bool GetAtlasFrameRect(uDWM::CTopLevelWindow* window, RECT* rect, bool relative)
 	{
@@ -173,9 +175,49 @@ void GlassFrameIntegrity::MyCProjectionBorderVisualShim_UpdateRectFromWindow(
 	}
 }
 
+GlassFrameIntegrity::CutOffFrameTopScope::CutOffFrameTopScope(uDWM::CTopLevelWindow* window)
+{
+	if (!g_wrapCutOffFrameTop || !Shared::g_disableModernBorders || window->IsWindowMaximized())
+	{
+		return;
+	}
+	const auto data = window->GetData();
+	if (!data)
+	{
+		return;
+	}
+	// Native top parts span [outside top, glass top]; side parts start at the glass top.
+	const auto& nonClient = data->GetClientMargins();
+	auto& outside = window->GetFrameOutsideMargins(false);
+	if (
+		nonClient.cyTopHeight > 0 ||
+		nonClient.cxLeftWidth <= 0 ||
+		nonClient.cxRightWidth <= 0 ||
+		nonClient.cyBottomHeight <= 0 ||
+		outside.cyTopHeight != 0
+	)
+	{
+		return;
+	}
+	m_outsideTop = &outside.cyTopHeight;
+	*m_outsideTop = -nonClient.cyBottomHeight;
+}
+
+GlassFrameIntegrity::CutOffFrameTopScope::~CutOffFrameTopScope()
+{
+	if (m_outsideTop)
+	{
+		*m_outsideTop = 0;
+	}
+}
+
 HRESULT GlassFrameIntegrity::MyCTopLevelWindow_UpdatePinnedParts(uDWM::CTopLevelWindow* This)
 {
-	const auto hr = g_CTopLevelWindow_UpdatePinnedParts_Org(This);
+	HRESULT hr;
+	{
+		const CutOffFrameTopScope cutOffFrameTop{ This };
+		hr = g_CTopLevelWindow_UpdatePinnedParts_Org(This);
+	}
 	if (SUCCEEDED(hr))
 	{
 		// UpdateWindowVisuals supplies intrinsic bitmap sizes; UpdatePinnedParts
@@ -185,8 +227,12 @@ HRESULT GlassFrameIntegrity::MyCTopLevelWindow_UpdatePinnedParts(uDWM::CTopLevel
 	return hr;
 }
 
-void GlassFrameIntegrity::Update([[maybe_unused]] GlassEngine::UpdateType type)
+void GlassFrameIntegrity::Update(GlassEngine::UpdateType type)
 {
+	if (type & GlassEngine::UpdateType::Theme)
+	{
+		g_wrapCutOffFrameTop = static_cast<bool>(GlassEngine::GetDwordFromRegistry(L"WrapCutOffFrameTop", TRUE));
+	}
 }
 
 void GlassFrameIntegrity::Startup()

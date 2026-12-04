@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Shared.hpp"
 #include "GlassFrameDemodernizer.hpp"
+#include "GlassFrameIntegrity.hpp"
 #include "DetourChains.hpp"
 
 using namespace OpenGlass;
@@ -211,6 +212,8 @@ HRESULT GlassFrameDemodernizer::MyCTopLevelWindow_UpdateNCAreaBackground(uDWM::C
 		}
 	});
 
+	// UpdateNCAreaGeometry sizes the frame glass from the same outside margins as the frame parts.
+	const GlassFrameIntegrity::CutOffFrameTopScope cutOffFrameTop{ This };
 	return g_CTopLevelWindow_UpdateNCAreaBackground_Org(This);
 }
 
